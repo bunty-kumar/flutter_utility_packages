@@ -1,0 +1,32 @@
+name: easy_biometric_auth
+description: "A plug-and-play biometric & PIN authentication package for Flutter with native Fingerprint/FaceID priority and automatic in-app PIN fallback."
+version: 1.0.0
+homepage: https://github.com/urmilainternational/easy_biometric_auth
+repository: https://github.com/urmilainternational/easy_biometric_auth
+issue_tracker: https://github.com/urmilainternational/easy_biometric_auth/issues
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  local_auth: ^3.0.2
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.6
+  crypto: ^3.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+topics:
+  - biometrics
+  - fingerprint
+  - authentication
+  - security
+  - local-auth
+
+flutter:

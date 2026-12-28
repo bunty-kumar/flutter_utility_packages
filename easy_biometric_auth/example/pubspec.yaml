@@ -1,0 +1,20 @@
+name: easy_biometric_auth_example
+description: "Demonstrates how to use the easy_biometric_auth plugin."
+publish_to: 'none'
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  easy_biometric_auth:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
