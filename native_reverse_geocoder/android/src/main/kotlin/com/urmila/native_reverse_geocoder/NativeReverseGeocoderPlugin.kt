@@ -13,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** NativeReverseGeocoderPlugin */
 class NativeReverseGeocoderPlugin :
@@ -23,7 +24,7 @@ class NativeReverseGeocoderPlugin :
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
     private val plusCodePattern = Regex("^[A-Z0-9]{2,8}\\+[A-Z0-9]{2,4}$", RegexOption.IGNORE_CASE)
-    private val leadingPlusCodePattern = Regex("^[A-Z0-9]{2,8}\\+[A-Z0-9]{2,4},?\\s*", RegexOption.IGNORE_CASE)
+    private val embeddedPlusCodePattern = Regex("(?:^|\\s|,)[A-Z0-9]{4,8}\\+[A-Z0-9]{2,4}\\b,?\\s*", RegexOption.IGNORE_CASE)
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         context = flutterPluginBinding.applicationContext
@@ -51,8 +52,15 @@ class NativeReverseGeocoderPlugin :
     }
 
     private fun reverseGeocode(lat: Double, lng: Double, localeTag: String?, result: Result) {
+        val replied = AtomicBoolean(false)
+        fun replyOnce(payload: Map<String, Any?>?) {
+            if (replied.compareAndSet(false, true)) {
+                mainHandler.post { result.success(payload) }
+            }
+        }
+
         if (!Geocoder.isPresent()) {
-            mainHandler.post { result.success(null) }
+            replyOnce(null)
             return
         }
 
@@ -64,15 +72,15 @@ class NativeReverseGeocoderPlugin :
                 geocoder.getFromLocation(lat, lng, 5, object : Geocoder.GeocodeListener {
                     override fun onGeocode(addresses: MutableList<Address>) {
                         val payload = buildBestPayload(addresses)
-                        mainHandler.post { result.success(payload) }
+                        replyOnce(payload)
                     }
 
                     override fun onError(errorMessage: String?) {
-                        mainHandler.post { result.success(null) }
+                        replyOnce(null)
                     }
                 })
             } catch (e: Exception) {
-                mainHandler.post { result.success(null) }
+                replyOnce(null)
             }
         } else {
             executor.execute {
@@ -80,9 +88,9 @@ class NativeReverseGeocoderPlugin :
                     @Suppress("DEPRECATION")
                     val addresses = geocoder.getFromLocation(lat, lng, 5) ?: emptyList()
                     val payload = buildBestPayload(addresses)
-                    mainHandler.post { result.success(payload) }
+                    replyOnce(payload)
                 } catch (e: Exception) {
-                    mainHandler.post { result.success(null) }
+                    replyOnce(null)
                 }
             }
         }
@@ -102,13 +110,27 @@ class NativeReverseGeocoderPlugin :
     private fun cleanAddressLine(line: String?): String? {
         val v = line?.trim() ?: return null
         if (v.isEmpty()) return null
-        val cleaned = v.replace(leadingPlusCodePattern, "").trim()
-        return cleaned.ifEmpty { null }
+        val withoutPlus = v.replace(embeddedPlusCodePattern, " ").trim().trimStart(',').trim()
+        val deduped = withoutPlus.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !isPlusCode(it) }
+            .distinctBy { it.lowercase() }
+            .joinToString(", ")
+        return deduped.ifEmpty { null }
     }
 
-    private fun scoreAddress(addr: Address): Int {
-        var score = 0
-        if (cleanPart(addr.featureName) != null) score += 3
+    private fun isJustHouseNumber(value: String?): Boolean {
+        val v = value?.trim() ?: return false
+        return v.length <= 3 && v.all { it.isDigit() || it == '-' || it == '/' }
+    }
+
+    private fun scoreAddress(addr: Address, index: Int, total: Int): Int {
+        var score = (total - index) * 2 // Prefer closer/earlier results returned by Android Geocoder
+        if (cleanPart(addr.premises) != null) score += 8
+        val feat = cleanPart(addr.featureName)
+        if (feat != null) {
+            score += if (isJustHouseNumber(feat)) 1 else 5
+        }
         if (cleanPart(addr.thoroughfare) != null) score += 3
         if (cleanPart(addr.subLocality) != null) score += 2
         if (cleanPart(addr.locality) != null) score += 1
@@ -119,7 +141,9 @@ class NativeReverseGeocoderPlugin :
     private fun buildBestPayload(addresses: List<Address>): Map<String, Any?>? {
         if (addresses.isEmpty()) return null
 
-        val best = addresses.maxByOrNull { scoreAddress(it) } ?: addresses.first()
+        val best = addresses.withIndex()
+            .maxByOrNull { (idx, addr) -> scoreAddress(addr, idx, addresses.size) }
+            ?.value ?: addresses.first()
 
         val name = cleanPart(best.featureName)
         val street = cleanPart(best.thoroughfare)
@@ -156,6 +180,22 @@ class NativeReverseGeocoderPlugin :
 
         if (formattedAddress.isEmpty()) return null
 
+        val candidates = addresses.map { addr ->
+            mapOf(
+                "addressLine" to addr.getAddressLine(0),
+                "featureName" to addr.featureName,
+                "thoroughfare" to addr.thoroughfare,
+                "subThoroughfare" to addr.subThoroughfare,
+                "subLocality" to addr.subLocality,
+                "locality" to addr.locality,
+                "subAdminArea" to addr.subAdminArea,
+                "adminArea" to addr.adminArea,
+                "postalCode" to addr.postalCode,
+                "countryName" to addr.countryName,
+                "premises" to addr.premises
+            )
+        }
+
         return mapOf(
             "formattedAddress" to formattedAddress,
             "addressLine" to rawLine,
@@ -165,11 +205,13 @@ class NativeReverseGeocoderPlugin :
             "locality" to locality,
             "administrativeArea" to adminArea,
             "postalCode" to postalCode,
-            "country" to country
+            "country" to country,
+            "candidates" to candidates
         )
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        executor.shutdown()
     }
 }

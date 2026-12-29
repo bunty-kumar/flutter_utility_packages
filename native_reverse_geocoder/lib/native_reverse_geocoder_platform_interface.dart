@@ -12,6 +12,7 @@ class ReverseGeocodeResult {
   final String? administrativeArea;
   final String? postalCode;
   final String? country;
+  final List<Map<String, dynamic>> candidates;
 
   const ReverseGeocodeResult({
     required this.formattedAddress,
@@ -23,9 +24,22 @@ class ReverseGeocodeResult {
     this.administrativeArea,
     this.postalCode,
     this.country,
+    this.candidates = const [],
   });
 
   factory ReverseGeocodeResult.fromMap(Map<Object?, Object?> map) {
+    final rawCandidates = map['candidates'];
+    final parsedCandidates = <Map<String, dynamic>>[];
+    if (rawCandidates is List) {
+      for (final item in rawCandidates) {
+        if (item is Map) {
+          parsedCandidates.add(
+            item.map((k, v) => MapEntry(k?.toString() ?? '', v)),
+          );
+        }
+      }
+    }
+
     return ReverseGeocodeResult(
       formattedAddress: (map['formattedAddress'] as String?) ?? '',
       addressLine: map['addressLine'] as String?,
@@ -36,6 +50,7 @@ class ReverseGeocodeResult {
       administrativeArea: map['administrativeArea'] as String?,
       postalCode: map['postalCode'] as String?,
       country: map['country'] as String?,
+      candidates: parsedCandidates,
     );
   }
 
@@ -49,6 +64,7 @@ class ReverseGeocodeResult {
     'administrativeArea': administrativeArea,
     'postalCode': postalCode,
     'country': country,
+    'candidates': candidates,
   };
 }
 

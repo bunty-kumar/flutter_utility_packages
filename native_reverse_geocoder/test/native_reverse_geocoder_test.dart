@@ -49,4 +49,25 @@ void main() {
     );
     expect(addr, 'Patliputra Industrial Area, Patna, Bihar, 800013, India');
   });
+
+  test('reverseGeocode returns null on timeout', () async {
+    MockNativeReverseGeocoderPlatform fakePlatform = _HangingMockPlatform();
+    NativeReverseGeocoderPlatform.instance = fakePlatform;
+
+    final res = await NativeReverseGeocoder.reverseGeocode(
+      latitude: 25.629039,
+      longitude: 85.102522,
+      timeout: const Duration(milliseconds: 20),
+    );
+    expect(res, isNull);
+  });
+}
+
+class _HangingMockPlatform extends MockNativeReverseGeocoderPlatform {
+  @override
+  Future<ReverseGeocodeResult?> reverseGeocode({
+    required double latitude,
+    required double longitude,
+    String? localeIdentifier,
+  }) => Future.delayed(const Duration(seconds: 2));
 }

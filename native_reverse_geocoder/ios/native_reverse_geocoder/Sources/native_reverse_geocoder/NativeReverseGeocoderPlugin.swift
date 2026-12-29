@@ -53,11 +53,15 @@ public class NativeReverseGeocoderPlugin: NSObject, FlutterPlugin {
       let country = placemark.country?.trimmingCharacters(in: .whitespacesAndNewlines)
 
       var parts: [String] = []
+      var seen = Set<String>()
       for candidate in [name, street, subLocality, locality, adminArea, postalCode, country] {
-        if let value = candidate, !value.isEmpty {
-          let exists = parts.contains { $0.caseInsensitiveCompare(value) == .orderedSame }
-          if !exists {
-            parts.append(value)
+        guard let value = candidate, !value.isEmpty else { continue }
+        for rawSegment in value.split(separator: ",") {
+          let segment = rawSegment.trimmingCharacters(in: .whitespacesAndNewlines)
+          if segment.isEmpty || Self.isPlusCode(segment) { continue }
+          let key = segment.lowercased()
+          if seen.insert(key).inserted {
+            parts.append(segment)
           }
         }
       }
@@ -66,6 +70,21 @@ public class NativeReverseGeocoderPlugin: NSObject, FlutterPlugin {
       if formatted.isEmpty {
         DispatchQueue.main.async { result(nil) }
         return
+      }
+
+      let candidates: [[String: Any?]] = (placemarks ?? []).map { pm in
+        [
+          "name": pm.name,
+          "areasOfInterest": pm.areasOfInterest,
+          "thoroughfare": pm.thoroughfare,
+          "subThoroughfare": pm.subThoroughfare,
+          "subLocality": pm.subLocality,
+          "locality": pm.locality,
+          "subAdministrativeArea": pm.subAdministrativeArea,
+          "administrativeArea": pm.administrativeArea,
+          "postalCode": pm.postalCode,
+          "country": pm.country,
+        ]
       }
 
       let payload: [String: Any?] = [
@@ -78,9 +97,17 @@ public class NativeReverseGeocoderPlugin: NSObject, FlutterPlugin {
         "administrativeArea": adminArea,
         "postalCode": postalCode,
         "country": country,
+        "candidates": candidates,
       ]
 
       DispatchQueue.main.async { result(payload) }
     }
+  }
+
+  private static func isPlusCode(_ value: String) -> Bool {
+    return value.range(
+      of: "^[A-Za-z0-9]{2,8}\\+[A-Za-z0-9]{2,4}$",
+      options: .regularExpression
+    ) != nil
   }
 }

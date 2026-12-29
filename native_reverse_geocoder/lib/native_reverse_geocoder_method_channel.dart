@@ -24,7 +24,7 @@ class MethodChannelNativeReverseGeocoder extends NativeReverseGeocoderPlatform {
       {
         'latitude': latitude,
         'longitude': longitude,
-        'localeIdentifier': ?localeIdentifier,
+        if (localeIdentifier != null) 'localeIdentifier': localeIdentifier,
       },
     );
     if (map == null) return null;

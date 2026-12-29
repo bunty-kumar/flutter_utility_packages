@@ -11,23 +11,28 @@ class NativeReverseGeocoder {
     required double latitude,
     required double longitude,
     String? localeIdentifier,
+    Duration timeout = const Duration(seconds: 6),
   }) {
-    return NativeReverseGeocoderPlatform.instance.reverseGeocode(
-      latitude: latitude,
-      longitude: longitude,
-      localeIdentifier: localeIdentifier,
-    );
+    return NativeReverseGeocoderPlatform.instance
+        .reverseGeocode(
+          latitude: latitude,
+          longitude: longitude,
+          localeIdentifier: localeIdentifier,
+        )
+        .timeout(timeout, onTimeout: () => null);
   }
 
   static Future<String?> getFormattedAddress({
     required double latitude,
     required double longitude,
     String? localeIdentifier,
+    Duration timeout = const Duration(seconds: 6),
   }) async {
     final res = await reverseGeocode(
       latitude: latitude,
       longitude: longitude,
       localeIdentifier: localeIdentifier,
+      timeout: timeout,
     );
     return res?.formattedAddress;
   }
