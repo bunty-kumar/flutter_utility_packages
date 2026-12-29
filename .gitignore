@@ -16,6 +16,3 @@ build/
 **/Generated.xcconfig
 **/flutter_export_environment.sh
 **/.generated/
-
-# Has its own independent git repository (buntyuistech/native_location_manager)
-native_location_manager/
